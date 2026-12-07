@@ -25,7 +25,7 @@ export interface ChannelGroup {
 }
 
 interface YouTubeChannelsViewProps {
-  /** 구독자순으로 정렬된 채널 그룹 배열 */
+  /** 고정 채널 우선, 나머지 구독자순으로 정렬된 채널 그룹 배열 */
   groups: ChannelGroup[];
   /** 현재 로케일 (ko/en) */
   locale: string;
@@ -40,7 +40,7 @@ type ViewMode = "byChannel" | "allLatest";
  *  "채널별" / "전체 최신순" 두 모드 토글 제공.
  *  채널별 모드: 채널 헤더 + 그리드 섹션 반복
  *  전체 최신순 모드: 모든 영상을 publishedAt 내림차순으로 합쳐 표시, 카드에 채널 배지 노출
- * @param props.groups - 서버에서 구독자순 정렬된 채널 그룹 배열
+ * @param props.groups - 서버에서 정렬을 마친 채널 그룹 배열 (고정 채널 우선, 나머지 구독자순)
  * @param props.locale - 현재 로케일
  */
 export default function YouTubeChannelsView({

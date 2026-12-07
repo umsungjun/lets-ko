@@ -22,9 +22,19 @@ export interface YouTubeChannelConfig {
   fallbackTitle: string;
   /** 가져올 최신 영상 개수 (기본 6) */
   maxResults?: number;
+  /** 채널별 보기에서 구독자 수와 무관하게 맨 위에 고정 */
+  pinned?: boolean;
 }
 
 export const YOUTUBE_CHANNELS: YouTubeChannelConfig[] = [
+  {
+    slug: "ko-seokhyeon",
+    channelId: "UCuEp203fP1JwMDRT_LQQC1A",
+    uploadsPlaylistId: "UUuEp203fP1JwMDRT_LQQC1A",
+    handle: "@고석현SeokhyeonKo",
+    fallbackTitle: "고석현 Seokhyeon KO",
+    pinned: true,
+  },
   {
     slug: "stungun-tv",
     channelId: "UCXVhGNDrOfVUYEvuRdM0OXA",
