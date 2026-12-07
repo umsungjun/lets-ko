@@ -73,7 +73,7 @@ export default async function YouTubePage({
     }
   );
 
-  // 구독자 많은 순 정렬. API 응답 누락 시 0/fallback으로 취급해 뒤로 밀림
+  // 고정 채널 먼저, 나머지는 구독자 많은 순. API 응답 누락 시 0/fallback으로 취급해 뒤로 밀림
   const groups: ChannelGroup[] = videoResults
     .map(({ channel, videos }) => {
       const info = infoMap.get(channel.channelId);
@@ -85,7 +85,11 @@ export default async function YouTubePage({
         subscriberCount: info?.subscriberCount ?? 0,
       };
     })
-    .sort((a, b) => b.subscriberCount - a.subscriberCount);
+    .sort(
+      (a, b) =>
+        Number(!!b.channel.pinned) - Number(!!a.channel.pinned) ||
+        b.subscriberCount - a.subscriberCount
+    );
 
   return (
     <section className="py-12 px-4">
