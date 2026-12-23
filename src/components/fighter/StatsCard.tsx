@@ -129,6 +129,7 @@ export default function StatsCard({ stats }: StatsCardProps) {
                       <img
                         src={ranking.icon}
                         alt={`${ranking.site} icon`}
+                        loading="lazy"
                         className="w-4 h-4"
                         onError={(e) => {
                           e.currentTarget.style.display = "none";

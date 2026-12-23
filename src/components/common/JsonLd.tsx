@@ -15,7 +15,10 @@ export default function JsonLd({ data }: JsonLdProps) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(payload) }}
+      dangerouslySetInnerHTML={{
+        // 크롤한 이름에 </script>가 섞여도 태그가 닫히지 않게 막는다
+        __html: JSON.stringify(payload).replace(/</g, "\\u003c"),
+      }}
     />
   );
 }

@@ -50,7 +50,7 @@ async function crawlFightMatrixRank(): Promise<ExternalRanking | undefined> {
   }
 }
 
-export interface UfcStatsCrawlResult {
+interface UfcStatsCrawlResult {
   stats: FighterStats;
   /** 전적 파싱이 끊긴 단계·스킵 건수. 문제가 없으면 undefined. DB에는 저장하지 않고 크롤 응답으로만 내보낸다 */
   fightHistoryIssue?: string;

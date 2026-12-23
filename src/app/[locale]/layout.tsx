@@ -39,14 +39,6 @@ export default async function LocaleLayout({
   return (
     // globals.css의 scroll-behavior: smooth가 라우트 전환 스크롤까지 부드럽게 만들지 않도록 Next에 알린다.
     <html lang={locale} data-scroll-behavior="smooth">
-      <head>
-        <link
-          rel="stylesheet"
-          as="style"
-          crossOrigin="anonymous"
-          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
-        />
-      </head>
       <body
         className="min-h-screen flex flex-col antialiased"
         suppressHydrationWarning

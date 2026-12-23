@@ -90,7 +90,6 @@ GitHub Actions가 하루 2회(UTC 05:00·17:00) 호출. `maxDuration = 60`. 부�
 ### Supabase
 
 - **서버 클라이언트** (`src/lib/supabase/server.ts`): `SUPABASE_SERVICE_ROLE_KEY` 사용, 라우트 핸들러 및 서버 컴포넌트용
-- **클라이언트** (`src/lib/supabase/client.ts`): `NEXT_PUBLIC_SUPABASE_ANON_KEY` 사용
 - **테이블**:
   - `guestbook_messages` (RLS: read/insert/update/delete)
   - `guestbook_reactions` (이모지 토글, IP당 1개)
@@ -119,7 +118,7 @@ GitHub Actions가 하루 2회(UTC 05:00·17:00) 호출. `maxDuration = 60`. 부�
 
 ### 주요 컨벤션
 
-- **스타일링**: Tailwind CSS v4, `globals.css`에 `@theme inline` 사용. 주요 색상: `#dc2626`. 폰트: Pretendard (CDN)
+- **스타일링**: Tailwind CSS v4, `globals.css`에 `@theme inline` 사용. 주요 색상: `#dc2626`. 폰트: Pretendard (`pretendard` 패키지의 dynamic-subset CSS를 `globals.css`에서 import)
 - **포맷팅**: Prettier + `@trivago/prettier-plugin-sort-imports` — 큰따옴표, 80자 너비, 2칸 들여쓰기, trailing comma. Import 정렬: CSS → react → next → `@/` 별칭 → node_modules
 - **경로 별칭**: `@/*` → `./src/*`
 - **등장 애니메이션**: `globals.css`의 `.animate-fade-up`·`.animate-fade-in`·`.animate-scale-in`·`.animate-slide-left`를 쓴다. 지연은 인라인 `animationDelay`. `prefers-reduced-motion` 가드 있음. **`useInView`로 `opacity: isInView ? 1 : 0` 같은 리빌을 만들지 말 것**. 초기값이 false라 서버 렌더 HTML에 인라인 `opacity:0`이 박히고, JS를 실행하지 않는 네이버 Yeti에는 빈 페이지로 읽힌다(2026-09에 메인 62개 요소를 전부 CSS로 전환). `useInView`(`src/hooks/useInView.ts`)는 `StatsCard` 링 게이지 채움 전용으로만 남아 있다

@@ -10,7 +10,7 @@ export interface YouTubeVideo {
   channelSlug?: string;
 }
 
-export interface YouTubeChannelInfo {
+interface YouTubeChannelInfo {
   channelId: string;
   /** 채널 원본 표시명 (snippet.title) */
   title: string;

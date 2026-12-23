@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Image from "next/image";
 
 import { formatEventDate, getKstDaysUntil } from "@/lib/date-utils";
 import type { KoComparisonStats } from "@/lib/ko-stats";
@@ -185,9 +186,11 @@ export default function ConfirmedFightCard({
             {/* 왼쪽: 고석현 */}
             <div className="flex-1 flex flex-col items-center">
               <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden ring-[3px] ring-primary/60 shadow-[0_0_20px_rgba(220,38,38,0.2)] mb-3">
-                <img
+                <Image
                   src="/images/ko-seokhyeon.png"
                   alt={t("koName")}
+                  width={224}
+                  height={341}
                   className="w-full h-full object-cover object-top"
                 />
               </div>

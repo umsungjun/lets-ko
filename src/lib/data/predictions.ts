@@ -13,9 +13,7 @@ const FINISHED_GRACE_DAYS = 1;
  * @param fight - 확정 경기 (date만 사용)
  * @returns 경기일 + 유예일이 지났으면 true
  */
-export const isConfirmedFightOver = (
-  fight: Pick<ConfirmedFight, "date">
-): boolean => {
+const isConfirmedFightOver = (fight: Pick<ConfirmedFight, "date">): boolean => {
   const days = getKstDaysUntil(fight.date);
   return days !== null && days < -FINISHED_GRACE_DAYS;
 };

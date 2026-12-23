@@ -12,7 +12,7 @@ const OG_IMAGE = {
   alt: "LET'S KO - 고석현 응원",
 };
 
-export interface PageMetaInput {
+interface PageMetaInput {
   /** "ko" | "en" */
   locale: string;
   /** locale prefix 없는 경로 ("" 또는 "/schedule") */
