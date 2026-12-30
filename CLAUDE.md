@@ -9,6 +9,7 @@ pnpm dev          # 개발 서버 실행 (localhost:3000)
 pnpm build        # 프로덕션 빌드
 pnpm start        # 프로덕션 서버 실행
 pnpm lint         # ESLint 검사
+pnpm test         # 크롤 파서·후보 명단·전적 테스트 (tests/)
 pnpm prettier --write "src/**/*.{ts,tsx,json,css}"  # 전체 포맷팅
 ```
 
@@ -24,7 +25,7 @@ Node.js는 `package.json`의 `engines.node`를 **24.x**로 고정한다. Vercel�
 
 - `/[locale]` — 메인 페이지: (확정 경기 시 최상단 D-day 배너 `NextFightBanner`) 선수 프로필, AI 예측/확정 경기, 전적, 영상, 뉴스, 챔피언 프리뷰, 다가오는 UFC 이벤트 프리뷰 (ISR 30분, `revalidate: 1800`)
 - `/[locale]/schedule` — UFC 경기 일정 페이지: 예정 이벤트 목록 + AI 메인 이벤트 승부 예측 (ISR 24시간)
-- `/[locale]/predictions` — 고석현 다음 경기 페이지 (ISR 24시간). 상태를 셋 중 하나로 골라 그린다. 확정 경기가 있으면 Tale of the Tape·AI 승부 예측·"확정 전 AI가 꼽았던 후보"(적중 여부, 접힘). 없으면 AI 후보 3명. 후보도 없으면(생성 실패·배포 직후) h1과 직전 경기 카드
+- `/[locale]/predictions` — 고석현 다음 경기 페이지 (ISR 24시간). 상태를 셋 중 하나로 골라 그린다. 확정 경기가 있으면 Tale of the Tape·AI 승부 예측·"확정 전 AI가 꼽았던 후보"(적중 여부, 접힘). 없으면 AI 후보(최대 3명). 후보도 없으면(생성 실패·배포 직후) h1과 직전 경기 카드
 - `/[locale]/rankings` — UFC 체급별 랭킹 페이지 (ISR 24시간)
 - `/[locale]/cheer` — 응원 방명록 페이지 (`force-dynamic`, 항상 최신 데이터)
 - `/[locale]/youtube` — YouTube 채널 모음 페이지: `src/config/youtube-channels.ts`에 등록된 채널의 최신 업로드 (ISR 30분, 헤더·푸터·사이트맵에 노출)
@@ -47,10 +48,10 @@ Node.js는 `package.json`의 `engines.node`를 **24.x**로 고정한다. Vercel�
 
 **Supabase → 캐시 JSON 폴백** 패턴이 모든 데이터에 공통 적용됩니다.
 
-- **선수 통계**: `fighter_stats` 테이블 → `cached-stats.json`. 로더 `src/lib/data/stats.ts`의 `getFighterStats()`(메인·예측 페이지 공용). 전적 0-0-0 등 비정상 데이터면 캐시로 폴백. `fightHistory`만 비면 그 필드만 캐시로 채운다. 크롤 전적은 `event`(대회명)를 빈 문자열로 저장하므로 대회명을 화면에 쓸 때는 빈 값을 거른다. 전적 `date`도 `YYYY-MM-DD`가 아니라 `Nov. 7, 2026` 같은 텍스트라(캐시 JSON만 ISO) 날짜끼리 비교하기 전에 `toCalendarDate()`로 맞춘다. 맞추지 않고 문자열 비교했다가 후보 재사용이 한 번도 걸리지 않는 버그가 로컬 크롤에서 드러났다(2026-11). 크롤이 전적을 못 읽은 날엔 크롤 라우트가 **직전 행의 `fightHistory`를 이어 저장**한다. 더 거슬러 올라가지 않는 이유는 잘못 파싱된 옛 전적이 되살아나지 않게 하기 위함. 전적 AJAX 실패는 크롤을 멈추지 않으므로 응답 `results.stats`의 `fightHistory`(건수)·`fightHistoryCarriedOver`·`fightHistoryIssue`(끊긴 단계)로 확인한다. 2026-11 투르만전이 화면 전적에서 빠진 원인이 이 실패였고, 당시 응답에는 아무 신호가 없었다
+- **선수 통계**: `fighter_stats` 테이블 → `cached-stats.json`. 로더 `src/lib/data/stats.ts`의 `getFighterStats()`(메인·예측 페이지 공용). 전적 0-0-0 등 비정상 데이터면 캐시로 폴백. UFC 선수 페이지는 한 번에 세 경기만 주므로 크롤은 새 경기가 안 나올 때까지 다음 쪽을 읽고, 크롤과 로더 모두 `completeFightHistory()`(`src/lib/fight-history.ts`)로 UFC 이전 경기와 대회명을 `cached-stats.json`에서 채운다. 2026-12까지 화면에 최근 세 경기만 나와 UFC 데뷔 승리가 빠져 있었다. 새 경기의 `event`(대회명)는 빈 문자열이라 화면에 쓸 때 거른다. 전적 `date`는 `YYYY-MM-DD`가 아니라 `Nov. 7, 2026` 같은 텍스트라(캐시 JSON만 ISO) 날짜끼리 비교하기 전에 `toCalendarDate()`로 맞춘다. 맞추지 않고 문자열 비교했다가 후보 재사용이 한 번도 걸리지 않는 버그가 로컬 크롤에서 드러났다(2026-11). 크롤이 전적을 못 읽은 날엔 크롤 라우트가 **직전 행의 `fightHistory`를 이어 저장**한다. 더 거슬러 올라가지 않는 이유는 잘못 파싱된 옛 전적이 되살아나지 않게 하기 위함. 전적 AJAX 실패는 크롤을 멈추지 않으므로 응답 `results.stats`의 `fightHistory`(건수)·`fightHistoryCarriedOver`·`fightHistoryIssue`(끊긴 단계, 경기 수가 전적 숫자와 다를 때도)로 확인한다. 2026-11 투르만전이 화면 전적에서 빠진 원인이 이 실패였고, 당시 응답에는 아무 신호가 없었다
 - **전적 히스토리 파싱**: UFC 선수 페이지 전적 카드에서 `__plaque`("Win" 배지)는 **승자 코너 div 안에만** 렌더되므로 plaque 클래스를 읽으면 모든 경기가 `win`이 된다(2026-09 패배가 승으로 표시된 원인). 고석현 코너(`__red-image`/`__blue-image` 중 `seokhyeon-ko` 링크를 가진 쪽) div의 `win`/`loss` 클래스로 판정한다. 상대 이름도 headline `<a>`에는 성만 들어 있어 코너 헤드샷 파일명에서 `extractNameFromImageUrl()`로 풀네임을 복원한다
 - **UFC 랭킹**: `ufc_rankings` 테이블 → `cached-rankings.json`. 로더는 `src/lib/data/getRankings()` 공통 함수 사용(메인·랭킹 페이지 공유). UFC 페이지 반응형 중복 마크업으로 체급이 2번 저장되는 문제를 `dedupeDivisions()`(divisionSlug 기준)로 방어 — 미적용 시 `ChampionsPreview`에서 React duplicate key 에러 발생
-- **AI 상대 예측**: `opponent_predictions` 테이블 → `cached-predictions.json`. 로더 `src/lib/data/getPredictions()`. `confirmedFight`(고석현 확정 경기)가 있으면 opponents 이미지 조건과 무관하게 채택. 후보가 아직 없는 상태(opponents 0명 + `lastFightDate`)도 채택해 메인은 "다음 경기 준비 중", 예측 페이지는 직전 경기 카드를 띄운다. 거부하면 몇 달 묵은 캐시 예측이 뜬다. 수동 오버라이드 `confirmed-fight.json`이 있으면 자동 감지보다 우선하되, AI 승부 예측(`aiPrediction`)은 DB에 저장된 확정 경기가 **같은 상대(`name.en`)일 때만** 오버라이드에 이어붙인다(`mergeOverridePrediction`). 오버라이드 JSON에 `aiPrediction`을 직접 넣으면 그 값이 우선
+- **AI 상대 예측**: `opponent_predictions` 테이블 → `cached-predictions.json`. 로더 `src/lib/data/getPredictions()`. `candidatePool` 표시가 없는 행의 후보는 `keepRankedCandidates()`가 버린다. 2026년 행은 순위표 크롤이 빈 채로 AI가 기억에서 지어낸 후보라 은퇴한 선수와 다른 체급 선수에게 가짜 순위가 붙어 있었다. 후보가 없으면 메인은 "다음 경기 준비 중", 예측 페이지는 직전 경기 카드를 띄운다. 수동 오버라이드 `confirmed-fight.json`이 있으면 자동 감지보다 우선하되, AI 승부 예측(`aiPrediction`)은 DB에 저장된 확정 경기가 **같은 상대(`name.en`)일 때만** 오버라이드에 이어붙인다(`mergeOverridePrediction`). 오버라이드 JSON에 `aiPrediction`을 직접 넣으면 그 값이 우선
 - **고석현 확정 경기**: 크롤 시 `detectKoConfirmedFight()`가 일정에서 고석현 매치를 자동 감지해 `opponent_predictions.data.confirmedFight`에 부착 → `ConfirmedFightCard`/`NextFightBanner`로 표시. 자동 감지 실패 대비 `confirmed-fight.json` 수동 안전망. `ConfirmedFight.aiPrediction`(고석현 승률·승부 분석 한/영·`generatedAt`)은 크롤이 `analyzeConfirmedFight()`로 붙이며, `/predictions` 확정 분기가 Tale of the Tape 아래에 `WinProbabilityBar`·`AnalysisCard`로 표시한다. 없으면(구버전 데이터·생성 실패) 카드만 표시. 끝난 경기는 `isConfirmedFightOver()`(경기일 다음 날까지 유지, 이틀째부터 만료)로 걸러 오버라이드·DB 값 모두 화면과 크롤에서 빠진다. 만료가 없던 2026-11에는 끝난 투르만전이 오버라이드에 남아 크롤이 매번 그 경기를 다시 저장했고, 확정 경기가 있다고 판단해 상대 예측 생성도 계속 건너뛰었다
 - **UFC 경기 일정 + AI 승부 예측**: `ufc_schedule` 테이블 → `cached-schedule.json`. 두 데이터(이벤트 + 예측)를 하나의 JSONB blob(`UfcSchedule`)으로 저장. 로더는 `src/lib/data/schedule.ts`의 `getSchedule()` 공통 함수 사용(메인·일정 페이지 공유, `enrichImages` 옵션으로 헤드샷 보완 여부 선택)
 - **이벤트명**: 크롤러가 ufc.com 슬러그에서 `deriveEventName()`(`schedule-utils.ts`)으로 derive. UFC가 스폰서 접두어를 붙인 슬러그(`cryptocom-ufc-331`)를 쓰므로 `^ufc-` 시작 고정이 아니라 **슬러그 어디서든** `ufc-<숫자>`를 찾아야 함 — 시작 고정이면 넘버링 대회가 "UFC Fight Night"으로 잘못 표기됨(issue #33)
@@ -66,7 +67,11 @@ GitHub Actions가 하루 2회(UTC 05:00·17:00) 호출. `maxDuration = 60`. 부�
 
 1. `crawlUfcStats()` — 선수 전적/스탯. 파싱 실패 시 `throw` (잘못된 데이터 저장 방지). 전적 히스토리 실패는 non-blocking이며 `{ stats, fightHistoryIssue }`로 끊긴 단계를 함께 반환한다(DB에는 저장하지 않음)
 2. `crawlUfcRankings()` — UFC 전 체급 랭킹
-3. `resolveOpponentPredictions()` — AI 상대 후보. 경로는 셋이다. 확정 경기가 있으면 직전 `opponents`를 이어 쓰고, 예측 페이지가 이를 "확정 전 AI가 꼽았던 후보"로 보여 준다. 직전 후보가 최근 경기 다음 날 이후에 만들어졌고, 7일(`CANDIDATE_REUSE_DAYS`)이 안 지났고, 실제 사진이 하나라도 있으면 재사용한다. 사진 조건은 로더 품질 체크와 같은 `hasRealOpponentImage()`다. 사진이 전부 placeholder인 행은 로더가 거부해 5월 캐시 후보가 뜨므로 이어 쓰면 그 상태가 7일 간다. 그 밖에는 `generatePredictions()`(Gemini 4회: 후보 선정 → 상세 분석 3건)로 새로 만든다. 새 경기가 전적에 들어오면 `lastFightDate`가 바뀌어 바로 다시 만든다. "최근 경기 이후 생성" 판정은 `src/lib/prediction-utils.ts`의 `isGeneratedAfterLastFight()`를 크롤·화면이 공유한다. 이미 맞붙은 상대와 직전 확정 경기 상대는 프롬프트와 코드 양쪽에서 뺀다. 경기 직후엔 UFC 전적 반영이 늦을 수 있기 때문이다. 예전엔 경기 후 60일간 후보를 만들지 않아 한 경기 주기의 절반가량 예측 페이지가 비었다(2026-07-18 패배 → 09-16, 11-07 승리 → 2027-01 초). 반대로 생성을 매 실행 돌리던 2026-09~10에는 크롤이 60초를 넘겨 68회 중 5회가 504로 끝났고, Gemini 503이 난 날엔 확정 경기까지 저장되지 않았다. 응답 `results.predictions.source`(`confirmed-fight`·`reused`·`generated`)로 어느 경로를 탔는지 확인한다
+3. `resolveOpponentPredictions()` — AI 상대 후보. 경로는 셋이다. 확정 경기가 있으면 직전 `opponents`를 이어 쓰고, 예측 페이지가 이를 "확정 전 AI가 꼽았던 후보"로 보여 준다. 직전 후보가 최근 경기 다음 날 이후에 만들어졌고, 7일(`CANDIDATE_REUSE_DAYS`)이 안 지났고, 실제 사진이 하나라도 있으면(`hasRealOpponentImage()`) 재사용한다. 그 밖에는 `generatePredictions()`(Gemini 4회: 후보 선정 → 상세 분석 3건)로 새로 만든다. 새 경기가 전적에 들어오면 `lastFightDate`가 바뀌어 바로 다시 만든다. "최근 경기 이후 생성" 판정은 `src/lib/prediction-utils.ts`의 `isGeneratedAfterLastFight()`를 크롤·화면이 공유한다
+   - 후보 명단: AI는 고르기와 글쓰기만 맡는다. `crawlFightMatrixRankings()`가 고석현 순위 둘레 100명을 읽고 `buildOpponentPool()`(`opponent-pool.ts`)이 붙을 수 있는 UFC 선수만 남긴다. 최근 1년 안에 UFC에서 뛰었고, 맞붙은 적이 없고, 같은 체육관이 아니고, 다음 경기가 안 잡힌 선수를 순위가 가까운 순서로 12명 고른다. 최근 경기 뒤 기사 제목에 나온 선수(지목한 상대)는 경기가 잡혀 있어도 넣는다
+   - 사실의 출처: 순위·전적·나이·국적·최근 경기는 순위표, 신장·체중·리치·사진은 UFC 선수 페이지(`scrapeUfcAthlete()`)에서 읽는다. 못 읽은 값은 비우고 화면은 "-"를 띄운다. AI가 낸 숫자를 쓰지 않는다
+   - 순위표를 한 명도 못 읽으면 실패로 끝내고 직전 후보를 남긴다. 셀렉터가 깨져 빈 명단이 온 2026년 내내 AI가 후보와 순위를 지어냈고 페이지에는 "FightMatrix 랭킹 기준"이라고 적혀 있었다
+   - 예전엔 경기 후 60일간 후보를 만들지 않아 한 경기 주기의 절반가량 예측 페이지가 비었다(2026-07-18 패배 → 09-16, 11-07 승리 → 2027-01 초). 반대로 생성을 매 실행 돌리던 2026-09~10에는 크롤이 60초를 넘겨 68회 중 5회가 504로 끝났고, Gemini 503이 난 날엔 확정 경기까지 저장되지 않았다. 응답 `results.predictions.source`(`confirmed-fight`·`reused`·`generated`)로 어느 경로를 탔는지 확인한다
 4. **UFC 일정 + 예측**: `crawlUfcSchedule()` → `generateSchedulePredictions()` → `ufc_schedule` 저장
    - 일정 크롤: CloudFront CDN API(`d29dxerjsp82wz.cloudfront.net`)는 폐기됨(404) → 실질적으로 `www.ufc.com/events` HTML 파싱이 주 소스
    - 저장 이벤트 상한: `MAX_UPCOMING_EVENTS`(`schedule-crawler.ts`) = 10. 두 소스 경로 모두 이 값으로 `slice`하므로 상한 밖 이벤트는 DB에 아예 없고, `detectKoConfirmedFight()`가 훑을 카드에도 없다. 8이던 시절 고석현 확정 경기가 9번째 이벤트라 감지 자체가 불가능했음(2026-09). UFC가 두세 달 앞까지 발표하므로 상한은 그 범위를 덮어야 함
@@ -74,9 +79,11 @@ GitHub Actions가 하루 2회(UTC 05:00·17:00) 호출. `maxDuration = 60`. 부�
    - 파이터 이미지: `enrichFighterImages()` — UFC 선수 페이지 병렬 스크레이핑 (최대 20명)
    - 메인 이벤트 이름: 목록 페이지 헤드샷 파일명 파싱이 실패하면 `fightCard.mainCard[0]` 값으로 백필(`backfillMainEventNames`) — 챔피언 헤드샷(`VAN_JOSHUA_BELT_...png`)에서 성만 뽑히는 문제 방어
 5. **파이터 한국어명 번역**: `translateMissingFighterNames()` — 예측 생성과 병렬(Phase 2). 일정 이벤트 + **최신 랭킹**(`collectScheduleFighterNames`/`collectRankingsFighterNames`)에서 이름을 모아 사전 미등재분만 Gemini 호출 후 `fighter_names_ko`에 upsert. 랭킹 크론은 주 1회·30초 예산이라 번역은 하루 2회 도는 이 크롤에서 일괄 처리. 실패는 non-blocking
-6. **고석현 확정 경기 감지** (Phase 2.5): `detectKoConfirmedFight(events, { existing, override, koStats })`가 일정에서 고석현 매치(`isKoSeokhyeon` 매처)를 찾아 `confirmedFight` 생성 후 `opponent_predictions.data`에 부착. 상대·대회가 기존과 같고 신체 스펙(`height`)까지 있으면 Gemini 재호출 생략, 신규/변경 또는 스펙 미보강(구버전 데이터)이면 `analyzeConfirmedOpponent()`로 한국어명·국적·스타일·나이·신장/체중/리치·전적 보강(Tale of the Tape 비교용). 전적은 크롤값 우선, 크롤에 없을 때만 Gemini 폴백. 프로필이 정해지면 `analyzeConfirmedFight()`로 승부 예측(`aiPrediction`)을 생성하되, 같은 상대·대회의 기존 예측이 있으면 재사용. 일정에 고석현 매치가 없으면 **수동 오버라이드 경기로 예측만 생성**해 DB에 남긴다(프로필은 사람이 채운 값이라 보강하지 않음). 일정 크롤이 실패해도 빈 배열로 호출해 오버라이드 경로는 계속 돈다. 스탯 크롤이 실패한 날엔 DB 최신 `fighter_stats`로 프롬프트를 채우고, 스탯이 없으면 예측만 건너뛴다. 감지·예측 실패는 non-blocking
+6. **고석현 확정 경기 감지** (Phase 2.5): `detectKoConfirmedFight(events, { existing, override, koStats, namesKo })`가 일정에서 고석현 매치(`isKoSeokhyeon` 매처)를 찾아 `confirmedFight` 생성 후 `opponent_predictions.data`에 부착. 상대·대회가 기존과 같고 신체 스펙(`height`)까지 있으면 Gemini 재호출 생략, 신규/변경 또는 스펙 미보강(구버전 데이터)이면 나이·국적·전적은 순위표에서, 신장/체중/리치는 UFC 선수 페이지에서 읽고 `describeConfirmedOpponent()`(Gemini)에는 한국어명과 스타일 문구만 받는다(Tale of the Tape 비교용). 못 읽은 값은 비워 그 줄을 뺀다. 프로필이 정해지면 `analyzeConfirmedFight()`로 승부 예측(`aiPrediction`)을 생성하되, 같은 상대·대회의 기존 예측이 있으면 재사용. 일정에 고석현 매치가 없으면 **수동 오버라이드 경기로 예측만 생성**해 DB에 남긴다(프로필은 사람이 채운 값이라 보강하지 않음). 일정 크롤이 실패해도 빈 배열로 호출해 오버라이드 경로는 계속 돈다. 스탯 크롤이 실패한 날엔 DB 최신 `fighter_stats`로 프롬프트를 채우고, 스탯이 없으면 예측만 건너뛴다. 감지·예측 실패는 non-blocking
 
-크롤 완료 후 `revalidatePath()` + `fetch` 워밍으로 `/`, `/schedule`, `/predictions`, `/rankings` 한/영 캐시 갱신.
+크롤 완료 후 `revalidatePath()` + `fetch` 워밍으로 `/`, `/schedule`, `/predictions`, `/rankings` 한/영 캐시 갱신. 경로는 `revalidatePath("/[locale]/predictions", "page")`처럼 **파일 경로**로 넘긴다. `/predictions`는 `/ko/predictions`로 rewrite되는 주소라 그대로 넘기면 한국어 페이지만 갱신되지 않는다(2026-12까지 영어 페이지만 하루 두 번 갱신되고 한국어는 최대 24시간 묵었다).
+
+응답의 `stale`은 며칠째 저장이 끊긴 테이블 목록이다(`src/lib/data/freshness.ts`). 비어 있지 않으면 `crawl.yml`의 마지막 스텝이 실패로 끝나 GitHub가 메일을 보낸다.
 
 > **⚠️ 예약 cron은 GitHub Actions로 단일화** — Vercel Hobby 플랜은 `vercel.json` 예약 cron을 자동 실행하지 않아(수동 Run만 동작) `vercel.json`의 crons는 제거함. 대신 GitHub Actions가 스케줄러:
 >
@@ -106,13 +113,13 @@ GitHub Actions가 하루 2회(UTC 05:00·17:00) 호출. `maxDuration = 60`. 부�
 
 ### 정적 데이터 (`src/data/`)
 
-- `cached-stats.json` — 선수 통계 폴백. `externalRankings` 배열 포함 (FightMatrix 수동 확인값)
+- `cached-stats.json` — 선수 통계 폴백. `externalRankings` 배열 포함 (FightMatrix 수동 확인값). `fightHistory`는 손으로 확인한 프로 전체 전적이며 화면의 옛 경기와 대회명이 여기서 나온다. `pnpm test`가 전적 숫자와 경기 수가 맞는지 본다
 - `cached-rankings.json` — UFC 전 체급 랭킹 폴백
 - `fighter-names-ko.json` — 파이터 영문명 → 한국어명 시드 사전(현역 로스터 기준). DB 행보다 **우선**하므로 오역 수정은 이 파일에서 한다. 선수명만 등록 — 이벤트명은 UFC 공식 대회명이라 번역 대상이 아님
 - `cached-schedule.json` — UFC 경기 일정 + AI 예측 폴백 (`UfcSchedule` 구조). 배포 초기 또는 Supabase 미접근 시 사용
-- `cached-predictions.json` — AI 상대 예측 폴백
+- `cached-predictions.json` — AI 상대 예측 폴백. 묵은 예측이 뜨지 않게 후보를 비워 둔다
 - `confirmed-fight.json` — 고석현 확정 경기 수동 오버라이드 안전망. 자동 감지가 놓칠 때만 `ConfirmedFight` 구조로 채우고, 평소엔 `{}`로 비워둠(비어있으면 무시). 프로필(상대·대회·날짜·장소)만 채우면 되고 `aiPrediction`은 다음 크롤이 이 상대로 생성해 DB에 남긴 뒤 로더가 병합한다. 배포 직후 바로 띄우려면 크롤 워크플로를 수동 실행한다. UFC는 두 달 앞 이벤트를 `www.ufc.com/events` 목록에 아직 안 올리거나 올려도 파이트 카드를 비워두는 경우가 있어, 국내 매체 발표가 먼저 나온 확정 경기는 자동 감지가 불가능하다. **오버라이드는 자동 감지보다 우선하므로, UFC가 카드를 공개해 자동 감지가 잡기 시작하면 반드시 `{}`로 되돌린다**. 경기가 끝난 뒤에는 `getConfirmedOverride()`가 날짜로 스스로 만료시키므로 되돌리지 않아도 화면과 크롤은 풀린다. 파일은 다음 커밋 때 `{}`로 정리한다
-- `career-highlights.json` — 커리어 타임라인 이정표 (다국어)
+- `career-highlights.json` — 커리어 타임라인 이정표 (다국어). 연도는 `cached-stats.json`의 경기 날짜와 맞춘다
 - `fighter-bio.json` — 선수 바이오 데이터 (다국어)
 - `videos.json` — YouTube API 할당량 초과 시 폴백 영상 메타데이터
 

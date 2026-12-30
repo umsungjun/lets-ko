@@ -5,10 +5,11 @@ export interface OpponentPrediction {
   fightMatrixRank: number;
   fightingStyle: { ko: string; en: string };
   record: { wins: number; losses: number; draws: number };
-  age: number;
-  height: string;
-  weight: string;
-  reach: string;
+  /** 나이·신장·체중·리치는 순위표와 UFC 선수 페이지에서 읽은 값만 넣는다. 없으면 화면은 "-" */
+  age?: number;
+  height?: string;
+  weight?: string;
+  reach?: string;
   lastFightDate?: string;
   winProbability: number;
   matchReasoning: { ko: string; en: string };
@@ -32,7 +33,7 @@ export interface ConfirmedFight {
     country: string;
     record: { wins: number; losses: number; draws: number };
     fightingStyle: { ko: string; en: string };
-    /** 나이 (Gemini 보강값, 구버전 데이터엔 없을 수 있음) */
+    /** 나이·신장·체중·리치는 순위표와 UFC 선수 페이지에서 읽은 값. 없으면 카드에서 그 줄을 뺀다 */
     age?: number;
     /** 신장, 메트릭 표기 (예: "183cm") */
     height?: string;
@@ -57,21 +58,38 @@ export interface PredictionData {
   lastFightDate?: string;
   /** AI 상대 후보. 확정 경기가 있는 동안엔 확정 전 마지막 후보가 이어 저장된다 */
   opponents: OpponentPrediction[];
+  /** 후보를 고른 명단. 값이 없는 2026년 행은 AI가 기억으로 지어낸 후보라 화면에 내지 않는다 */
+  candidatePool?: "fightmatrix";
 }
 
-// Gemini 호출 1: 후보 선정 응답
-export interface SelectedOpponent {
+/** FightMatrix 순위표에서 읽은 선수 한 명 */
+export interface FightMatrixFighter {
+  /** 프로필 주소의 번호 */
+  id: string;
   name: string;
-  nameKo: string;
   rank: number;
-  fightingStyle: { ko: string; en: string };
   record: { wins: number; losses: number; draws: number };
-  age: number;
-  height: string;
-  weight: string;
-  reach: string;
+  age?: number;
+  /** 국가 영문명. 깃발을 못 읽으면 빈 문자열 */
   country: string;
-  lastFightDate?: string;
+  gym?: string;
+  /** 최근 다섯 경기 결과, 옛 경기부터 (예: ["W", "L", "NC", "W", "W"]) */
+  recentResults: string[];
+  lastFight?: { date: string; org: string; opponent: string };
+  /** 이미 잡힌 다음 경기 */
+  nextFight?: { date: string; org: string; opponent: string };
+}
+
+/** 다음 상대 후보 명단의 한 줄 */
+export interface OpponentCandidate extends FightMatrixFighter {
+  /** 고석현 최근 경기 뒤에 이 선수를 언급한 기사 제목 */
+  headline?: string;
+}
+
+/** AI가 명단에서 고른 후보. 사실은 순위표에서, 글은 AI에서 온다 */
+export interface SelectedOpponent extends OpponentCandidate {
+  nameKo: string;
+  fightingStyle: { ko: string; en: string };
   matchReasoning: { ko: string; en: string };
 }
 
@@ -79,11 +97,4 @@ export interface SelectedOpponent {
 export interface OpponentAnalysis {
   winProbability: number;
   fightAnalysis: { ko: string; en: string };
-}
-
-// FightMatrix 크롤링 후보
-export interface FightMatrixCandidate {
-  name: string;
-  rank: number;
-  profileUrl: string;
 }

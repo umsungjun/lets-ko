@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 
+import FightResultBadge from "@/components/common/FightResultBadge";
 import { formatFullDate } from "@/lib/date-utils";
 import type { FightHistoryEntry } from "@/types/fighter";
 
@@ -11,13 +12,6 @@ interface LastFightCardProps {
   /** "ko" | "en" */
   locale: string;
 }
-
-const RESULT_STYLE: Record<FightHistoryEntry["result"], string> = {
-  win: "bg-win",
-  loss: "bg-loss",
-  draw: "bg-muted",
-  nc: "bg-muted",
-};
 
 /**
  * @description 고석현 최근 경기 요약 카드(결과·상대·방식·대회·날짜). 예측 페이지에 후보가 아직 없을 때 빈 화면 대신 띄운다.
@@ -43,11 +37,10 @@ export default function LastFightCard({
         {t("lastFightDate")}
       </h2>
       <div className="flex items-center gap-4">
-        <span
-          className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center text-white text-base font-black ${RESULT_STYLE[fight.result]}`}
-        >
-          {t(`result.${fight.result}`)}
-        </span>
+        <FightResultBadge
+          result={fight.result}
+          className="shrink-0 w-12 h-12 rounded-xl text-base font-black"
+        />
         <div className="min-w-0">
           <p className="text-base font-bold text-foreground">
             {t("vs")} {opponentName}
@@ -59,7 +52,7 @@ export default function LastFightCard({
         </div>
       </div>
       <div className="mt-4 pt-4 border-t border-border/60 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-        {/* 크롤 전적은 대회명을 비워 저장한다(ufc-crawler). 캐시 전적에만 있다 */}
+        {/* 대회명은 손으로 확인한 전적에만 있어 새 경기에는 비어 있을 수 있다 */}
         {fight.event && <span>{fight.event}</span>}
         <span>{formatFullDate(fight.date, locale)}</span>
       </div>

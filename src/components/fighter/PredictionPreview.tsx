@@ -135,17 +135,17 @@ export default function PredictionPreview({
               },
               {
                 label: t("age"),
-                value: String(opponent.age),
+                value: String(opponent.age ?? "-"),
                 sub: `KO ${koStats.age}`,
               },
               {
                 label: t("height"),
-                value: opponent.height,
+                value: opponent.height ?? "-",
                 sub: `KO ${stripUnit(koStats.height)}`,
               },
               {
                 label: t("reach"),
-                value: opponent.reach,
+                value: opponent.reach ?? "-",
                 sub: `KO ${stripUnit(koStats.reach)}`,
               },
             ];

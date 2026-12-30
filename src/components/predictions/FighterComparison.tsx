@@ -71,17 +71,18 @@ export default function FighterComparison({
     {
       label: t("age"),
       left: String(koStats.age),
-      right: String(opponent.age),
+      right: String(opponent.age ?? "-"),
     },
     {
       label: t("heightWeight"),
       left: `${koStats.height} / ${koStats.weight}`,
-      right: `${opponent.height} / ${opponent.weight}`,
+      right:
+        [opponent.height, opponent.weight].filter(Boolean).join(" / ") || "-",
     },
     {
       label: t("reach"),
       left: koStats.reach,
-      right: opponent.reach,
+      right: opponent.reach ?? "-",
     },
     {
       label: t("style"),

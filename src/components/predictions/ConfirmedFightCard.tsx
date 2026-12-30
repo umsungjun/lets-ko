@@ -40,7 +40,7 @@ const getDdayLabel = (dateStr: string): string | null => {
 /**
  * @description 확정된 다음 경기(고석현 vs 상대)를 UFC 대전 카드 스타일의 Tale of the Tape로 표시.
  * 메인 프리뷰·예측 상세 페이지 공용. 페이스오프(사진·D-day) 아래에 전적/나이/신장·체중/리치/스타일을 양측 비교.
- * 상대의 신체 스펙은 Gemini 보강값이라 없을 수 있으며, 없는 항목의 행은 렌더하지 않음.
+ * 상대의 신체 스펙은 순위표와 UFC 선수 페이지에서 읽은 값이라 없을 수 있으며, 없는 항목의 행은 렌더하지 않음.
  * @param props.fight - 확정 경기 정보 (상대/이벤트/날짜/장소)
  * @param props.koStats - 고석현 측 비교 데이터 (전적/나이/신장/체중/리치/스타일)
  * @param props.locale - "ko" | "en"

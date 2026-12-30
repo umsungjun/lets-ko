@@ -19,7 +19,9 @@ import {
   loadFighterNamesKo,
   saveFighterNamesKo,
 } from "@/lib/data/fighter-names";
+import { findStaleTables } from "@/lib/data/freshness";
 import { getConfirmedOverride } from "@/lib/data/predictions";
+import { completeFightHistory } from "@/lib/fight-history";
 import { createServerClient } from "@/lib/supabase/server";
 import type { FightHistoryEntry, FighterStats } from "@/types/fighter";
 import type { PredictionData } from "@/types/prediction";
@@ -62,17 +64,28 @@ export async function GET(request: NextRequest) {
   // Phase 1: 독립 크롤링 병렬 실행 (stats/schedule은 서로 의존성 없음)
   const [statsResult, scheduleRawResult] = await Promise.allSettled([
     (async () => {
-      const crawled = await crawlUfcStats();
-      if (crawled.stats.fightHistory.length > 0) {
-        return { ...crawled, fightHistoryCarriedOver: false };
-      }
+      const { stats, fightHistoryIssue } = await crawlUfcStats();
       // 전적 파싱이 빈 날엔 직전 행의 전적을 이어 쓴다. 비운 채 저장하면 로더가 손으로 관리하는 캐시 전적을 띄워 새 경기가 빠진다(2026-11 투르만전)
       // 직전 행만 본다. 더 거슬러 올라가면 잘못 파싱된 옛 전적까지 되살릴 수 있다
-      const previous = await loadPreviousFightHistory();
+      const isEmpty = stats.fightHistory.length === 0;
+      const recent = isEmpty
+        ? await loadPreviousFightHistory()
+        : stats.fightHistory;
+      const fightHistory = completeFightHistory(recent);
+
+      // 무효 경기는 전적 숫자에 들어가지 않는다
+      const { wins, losses, draws } = stats.record;
+      const counted = fightHistory.filter(({ result }) => result !== "nc");
+      const countIssue =
+        counted.length !== wins + losses + draws
+          ? `전적은 ${wins}-${losses}-${draws}인데 경기 목록은 ${counted.length}건`
+          : undefined;
       return {
-        ...crawled,
-        stats: { ...crawled.stats, fightHistory: previous },
-        fightHistoryCarriedOver: previous.length > 0,
+        stats: { ...stats, fightHistory },
+        fightHistoryIssue:
+          [fightHistoryIssue, countIssue].filter(Boolean).join(", ") ||
+          undefined,
+        fightHistoryCarriedOver: isEmpty && recent.length > 0,
       };
     })(),
     (async () => {
@@ -163,6 +176,7 @@ export async function GET(request: NextRequest) {
       existing,
       override: getConfirmedOverride(),
       koStats,
+      namesKo: namesKoDict,
     });
   })().catch((err) => {
     console.error("Confirmed fight detection failed:", err);
@@ -180,7 +194,8 @@ export async function GET(request: NextRequest) {
     const { data, source } = await resolveOpponentPredictions(
       previous,
       latestStats,
-      Boolean(confirmed)
+      Boolean(confirmed),
+      namesKoDict
     );
     opponentsSource = source;
     return data;
@@ -324,13 +339,10 @@ export async function GET(request: NextRequest) {
 
   // stale 표시만 하고 즉시 재생성하지 않음 → 페이지 워밍(재생성)은 크롤 함수의 60초 예산을
   // 잡아먹지 않도록 함수 밖(GitHub Actions "Warm pages" 스텝)에서 각 페이지를 별도 호출해 처리.
-  // localePrefix "as-needed"라 ko는 prefix 없는 경로가 정확한 대상.
-  revalidatePath("/");
-  revalidatePath("/en");
-  revalidatePath("/predictions");
-  revalidatePath("/en/predictions");
-  revalidatePath("/schedule");
-  revalidatePath("/en/schedule");
+  // "/predictions"는 "/ko/predictions"로 rewrite되는 주소라 그대로 넘기면 한국어 페이지가 갱신되지 않는다. 파일 경로로 넘겨 두 언어를 함께 갱신한다
+  revalidatePath("/[locale]", "page");
+  revalidatePath("/[locale]/predictions", "page");
+  revalidatePath("/[locale]/schedule", "page");
 
   const allSucceeded = Object.values(results).every(
     (r) => (r as { success: boolean }).success
@@ -342,6 +354,7 @@ export async function GET(request: NextRequest) {
       crawledAt: new Date().toISOString(),
       results,
       confirmedFight: confirmedFightInfo,
+      stale: await findStaleTables(),
     },
     { status: allSucceeded ? 200 : 207 }
   );

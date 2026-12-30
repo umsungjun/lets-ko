@@ -1,3 +1,4 @@
+import cachedStats from "@/data/cached-stats.json";
 import type { FighterStats } from "@/types/fighter";
 
 import { differenceInYears } from "date-fns";
@@ -12,8 +13,8 @@ export const KO_PROFILE = {
   country: { ko: "대한민국", en: "South Korea" },
 } as const;
 
-// FightMatrix 순위가 크롤 스탯에 없을 때 쓰는 고석현 웰터급 순위 (수동 확인값)
-export const KO_DEFAULT_FIGHTMATRIX_RANK = 46;
+// FightMatrix 순위가 크롤 스탯에 없을 때 쓰는 순위. 손으로 확인하는 값은 cached-stats.json 한 곳에만 둔다
+export const KO_DEFAULT_FIGHTMATRIX_RANK = cachedStats.externalRankings[0].rank;
 
 /**
  * @description 크롤 스탯의 externalRankings에서 고석현 FightMatrix 순위를 꺼낸다. 예측 생성·비교 UI가 공유.

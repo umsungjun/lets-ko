@@ -15,7 +15,7 @@
   "reach": "71\"",
   "fightHistory": [
     {
-      "date": "2026-11-08",
+      "date": "2026-11-07",
       "event": "UFC Fight Night: Bonfim vs Brady",
       "opponent": "Wellington Turman",
       "result": "win",
@@ -60,7 +60,7 @@
       "time": "5:00"
     },
     {
-      "date": "2023-12-08",
+      "date": "2023-12-09",
       "event": "AFC 29",
       "opponent": "Alwin Kincai",
       "result": "win",
@@ -171,7 +171,7 @@
   "externalRankings": [
     {
       "site": "FightMatrix",
-      "rank": 48,
+      "rank": 57,
       "division": "Welterweight",
       "url": "https://www.fightmatrix.com/fighter-profile/Seok%20Hyeon%20Ko/185137/",
       "icon": "https://www.fightmatrix.com/favicon.ico"

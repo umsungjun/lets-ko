@@ -15,6 +15,18 @@ export const fighterNameKey = (name: string): string =>
   name.trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
+ * @description 출처마다 갈리는 표기("Phil Rowe"와 "Philip Rowe", "Khaos Williams"와 "Kalinn Williams")를 같은 선수로 본다.
+ * 성과 이름 첫 글자만 비교하므로 후보에서 빼거나 같은 날 경기를 맞춰 볼 때만 쓴다.
+ * @param a - 영문명
+ * @param b - 영문명
+ * @returns 같은 선수로 보면 true
+ */
+export const isSameFighterName = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((name) => fighterNameKey(name).split(" "));
+  return x.at(-1) === y.at(-1) && x[0][0] === y[0][0];
+};
+
+/**
  * @description 영문명 → 한국어명 사전을 정규화 키 기준 Map으로 변환.
  * 사전은 DB 가독성을 위해 원문 키로 저장하고 조회만 정규화 키로 한다.
  * @param dict - 영문명 → 한국어명 사전

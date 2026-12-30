@@ -2,8 +2,16 @@ import { toCalendarDate } from "@/lib/date-utils";
 import type { OpponentPrediction, PredictionData } from "@/types/prediction";
 
 /**
- * @description 후보 중 한 명이라도 실제 UFC 사진을 가졌는지 판정한다. 로더 품질 체크와 크롤 재사용 판정이 공유한다.
- * 사진 스크래핑이 전부 막힌 행은 로더가 거부하므로 크롤도 재사용하지 않아야 한다.
+ * @description 순위표에서 고른 후보만 남긴다. 크롤과 화면 로더가 DB 행을 읽을 때 거친다.
+ * 표시가 없는 2026년 행은 순위표 크롤이 빈 채로 AI가 기억에서 지어낸 후보다. 은퇴한 선수와 다른 체급 선수가 실제 순위처럼 나갔다.
+ * @param data - DB에서 읽은 예측 데이터
+ * @returns 출처 표시가 없으면 후보를 비운 데이터
+ */
+export const keepRankedCandidates = (data: PredictionData): PredictionData =>
+  data.candidatePool ? data : { ...data, opponents: [] };
+
+/**
+ * @description 후보 중 한 명이라도 실제 UFC 사진을 가졌는지 판정한다. 사진을 전부 못 가져온 후보는 크롤이 이어 쓰지 않고 다시 만든다.
  * @param opponents - AI 상대 후보
  * @returns 실제 사진이 하나라도 있으면 true
  */

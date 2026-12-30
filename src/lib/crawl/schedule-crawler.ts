@@ -14,7 +14,7 @@ import type {
 
 import * as cheerio from "cheerio";
 
-import { scrapeUfcFighterImage } from "./ufc-image-scraper";
+import { scrapeUfcFighterImage } from "./ufc-athlete-scraper";
 
 // 저장할 예정 이벤트 최대 개수.
 const MAX_UPCOMING_EVENTS = 10;

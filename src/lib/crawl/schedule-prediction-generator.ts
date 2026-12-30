@@ -2,7 +2,7 @@ import { analyzeMainEvent } from "@/lib/gemini";
 import { isTbaMatchup } from "@/lib/schedule-utils";
 import type { EventPrediction, UfcEvent, UfcSchedule } from "@/types/schedule";
 
-import { scrapeUfcFighterImage } from "./ufc-image-scraper";
+import { scrapeUfcFighterImage } from "./ufc-athlete-scraper";
 
 // 실행당 신규 예측 생성 상한. Gemini 순차 호출이 크롤 함수의 60초(Hobby) 예산을 초과하지
 // 않도록 제한 — 나머지는 다음 날 실행에서 채워짐(기존 예측은 재사용되므로 며칠 내 수렴).

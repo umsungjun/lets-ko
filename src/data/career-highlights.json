@@ -30,7 +30,7 @@
     "category": "title"
   },
   {
-    "year": 2023,
+    "year": 2024,
     "title": { "ko": "DWCS 계약 획득", "en": "DWCS Contract Earned" },
     "description": {
       "ko": "Dana White's Contender Series에서 인상적인 승리를 거두며 UFC 계약을 획득",
@@ -39,20 +39,23 @@
     "category": "fight"
   },
   {
-    "year": 2024,
-    "title": { "ko": "UFC 데뷔전 승리", "en": "UFC Debut Victory" },
+    "year": 2025,
+    "title": { "ko": "UFC 데뷔 2연승", "en": "Two Wins to Open His UFC Run" },
     "description": {
-      "ko": "UFC 데뷔전에서 승리하며 세계 최고 무대에서의 여정을 시작",
-      "en": "Won his UFC debut, beginning his journey on the world's biggest stage"
+      "ko": "6월 데뷔전과 11월 경기를 모두 만장일치 판정으로 이기며 세계 최고 무대에서의 여정을 시작",
+      "en": "Won his June debut and his November fight, both by unanimous decision, beginning his journey on the world's biggest stage"
     },
-    "category": "fight"
+    "category": "debut"
   },
   {
-    "year": 2025,
-    "title": { "ko": "UFC 연승 행진", "en": "UFC Winning Streak" },
+    "year": 2026,
+    "title": {
+      "ko": "첫 패배 뒤 다시 승리",
+      "en": "Back in the Win Column"
+    },
     "description": {
-      "ko": "UFC에서 연승을 이어가며 웰터급 랭킹 상승 중",
-      "en": "Continuing a winning streak in the UFC, climbing the welterweight rankings"
+      "ko": "7월 장폴 레보스노야니에게 UFC 첫 패배를 당한 뒤 11월 웰링턴 투르만을 만장일치 판정으로 꺾음",
+      "en": "Took his first UFC loss to Jean-Paul Lebosnoyani in July, then beat Wellington Turman by unanimous decision in November"
     },
     "category": "fight"
   }

@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
+import FightResultBadge from "@/components/common/FightResultBadge";
 import { formatFullDate } from "@/lib/date-utils";
 import type { FightHistoryEntry } from "@/types/fighter";
 
@@ -55,16 +56,18 @@ export default function FightRecord({ fights }: FightRecordProps) {
                     style={{ animationDelay: `${300 + index * 80}ms` }}
                   >
                     <td className="py-3.5 px-4 text-center">
-                      <span
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold text-white ${
-                          fight.result === "win" ? "bg-win" : "bg-loss"
-                        }`}
-                      >
-                        {fight.result === "win" ? t("win") : t("loss")}
-                      </span>
+                      <FightResultBadge
+                        result={fight.result}
+                        className="min-w-7 h-7 px-1 rounded-lg text-xs font-bold"
+                      />
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-foreground text-center">
                       {fight.opponent}
+                      {fight.event && (
+                        <p className="text-[11px] font-normal text-muted mt-0.5">
+                          {fight.event}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-muted text-center">
                       {fight.method}

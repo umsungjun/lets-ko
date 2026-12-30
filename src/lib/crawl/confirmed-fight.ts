@@ -1,6 +1,13 @@
-import { analyzeConfirmedFight, analyzeConfirmedOpponent } from "@/lib/gemini";
+import {
+  buildFighterNameIndex,
+  fighterNameKey,
+} from "@/lib/fighter-name-utils";
+import { analyzeConfirmedFight, describeConfirmedOpponent } from "@/lib/gemini";
 import { isKoSeokhyeon } from "@/lib/ko-fighter";
-import { getKoFightMatrixRank } from "@/lib/ko-stats";
+import {
+  KO_DEFAULT_FIGHTMATRIX_RANK,
+  getKoFightMatrixRank,
+} from "@/lib/ko-stats";
 import { isTbaFighter } from "@/lib/schedule-utils";
 import type { FighterStats } from "@/types/fighter";
 import type {
@@ -9,6 +16,12 @@ import type {
 } from "@/types/prediction";
 import type { UfcEvent, UfcEventFighter } from "@/types/schedule";
 
+import {
+  crawlFightMatrixRankings,
+  findRankedFighter,
+} from "./fightmatrix-crawler";
+import { scrapeUfcAthlete } from "./ufc-athlete-scraper";
+
 interface DetectOptions {
   /** DB에 저장된 기존 confirmedFight. 상대·대회가 같으면 Gemini 보강·예측을 재사용 */
   existing?: ConfirmedFight | null;
@@ -16,6 +29,8 @@ interface DetectOptions {
   override?: ConfirmedFight | null;
   /** 승부 예측 프롬프트용 고석현 스탯. 없으면 예측 생성을 건너뛴다 */
   koStats?: FighterStats;
+  /** 영문명 → 한국어명 사전. 사람이 확인한 표기라 AI 표기보다 우선한다 */
+  namesKo?: Record<string, string>;
 }
 
 // "22-7-0" 형태 전적 문자열 파싱 (실패 시 0-0-0)
@@ -65,15 +80,19 @@ const findKoMatch = (
 
 /**
  * @description 일정에서 찾은 고석현 매치를 상대 프로필까지 갖춘 ConfirmedFight로 만든다.
- * 상대·대회가 기존과 같고 신체 스펙까지 보강돼 있으면 Gemini 재호출 없이 재사용(비용 절감),
- * 신규/변경 또는 스펙 미보강(구버전 데이터)이면 Gemini로 한국어명·국적·스타일·나이·신장/체중/리치·전적을 보강.
+ * 상대·대회가 기존과 같고 신체 스펙까지 채워져 있으면 그대로 재사용한다.
+ * 아니면 나이·국적·전적은 FightMatrix 순위표에서, 신장·체중·리치는 UFC 선수 페이지에서 읽고 Gemini에는 한국어명과 스타일 문구만 받는다.
  * @param events - 크롤된 UFC 이벤트 배열
  * @param existing - DB에 저장된 기존 confirmedFight
+ * @param koStats - 순위표에서 읽을 쪽을 정할 고석현 스탯
+ * @param namesKo - 영문명 → 한국어명 사전
  * @returns 프로필이 채워진 확정 경기. 고석현 매치가 없으면 null
  */
 const resolveFightProfile = async (
   events: UfcEvent[],
-  existing: ConfirmedFight | null
+  existing: ConfirmedFight | null,
+  koStats: FighterStats | undefined,
+  namesKo: Record<string, string>
 ): Promise<ConfirmedFight | null> => {
   const match = findKoMatch(events);
   if (!match) return null;
@@ -99,53 +118,52 @@ const resolveFightProfile = async (
     };
   };
 
-  // 신체 스펙(height)까지 이미 보강된 기존 데이터면 Gemini 재호출 없이 재사용.
-  // height가 없으면 Tale of the Tape 도입 이전 데이터이므로 아래 enrich 경로로 백필.
+  // 신체 스펙(height)까지 채워진 기존 데이터면 다시 묻지 않는다
   if (sameAsExisting && existing.opponent.height) {
     return reuseExisting();
   }
 
-  // 신규/변경된 상대 → Gemini로 한국어명·국적·스타일·신체 스펙·전적 보강
-  let enrich: {
-    nameKo: string;
-    country: string;
-    fightingStyle: { ko: string; en: string };
-    age?: number;
-    height?: string;
-    weight?: string;
-    reach?: string;
-    record?: string;
-  };
-  try {
-    enrich = await analyzeConfirmedOpponent(opponent.name, opponent.record);
-  } catch {
-    // 보강 실패: 기존 데이터가 있으면 그대로 유지, 없으면 최소 정보 폴백
-    if (sameAsExisting) return reuseExisting();
-    enrich = {
-      nameKo: opponent.name,
-      country: "",
-      fightingStyle: { ko: "", en: "" },
-    };
-  }
+  // 못 읽은 사실은 비워 둔다. 카드는 값이 없는 줄을 뺀다
+  const koRank = koStats
+    ? getKoFightMatrixRank(koStats)
+    : KO_DEFAULT_FIGHTMATRIX_RANK;
+  const [ranked, athlete, text] = await Promise.all([
+    crawlFightMatrixRankings(koRank)
+      .then((fighters) => findRankedFighter(fighters, opponent.name))
+      .catch(() => undefined),
+    scrapeUfcAthlete(opponent.name),
+    describeConfirmedOpponent(opponent.name).catch(() => null),
+  ]);
+  // 글을 못 받았는데 기존 데이터가 있으면 그대로 유지
+  if (!text && sameAsExisting) return reuseExisting();
 
-  // 전적은 크롤값 우선, 크롤에 없으면(0-0-0) Gemini 보강값 폴백
+  const koreanName = buildFighterNameIndex(namesKo).get(
+    fighterNameKey(opponent.name)
+  );
+  // 전적은 일정 크롤 값이 먼저, 없으면(0-0-0) 순위표
   const crawledRecord = parseRecord(opponent.record);
   const hasCrawledRecord =
     crawledRecord.wins + crawledRecord.losses + crawledRecord.draws > 0;
 
   return {
     opponent: {
-      name: { ko: enrich.nameKo, en: opponent.name },
+      name: {
+        ko: koreanName ?? text?.nameKo ?? opponent.name,
+        en: opponent.name,
+      },
       // 백필 경로(sameAsExisting)에서 크롤 이미지가 비어도 기존 이미지를 유지
       imageUrl:
-        opponent.imageUrl || (sameAsExisting ? existing.opponent.imageUrl : ""),
-      country: enrich.country,
-      record: hasCrawledRecord ? crawledRecord : parseRecord(enrich.record),
-      fightingStyle: enrich.fightingStyle,
-      age: enrich.age,
-      height: enrich.height,
-      weight: enrich.weight,
-      reach: enrich.reach,
+        opponent.imageUrl ||
+        (sameAsExisting ? existing.opponent.imageUrl : athlete.imageUrl),
+      country: ranked?.country ?? "",
+      record: hasCrawledRecord
+        ? crawledRecord
+        : (ranked?.record ?? crawledRecord),
+      fightingStyle: text?.fightingStyle ?? { ko: "", en: "" },
+      age: ranked?.age,
+      height: athlete.height,
+      weight: athlete.weight,
+      reach: athlete.reach,
     },
     date: event.date,
     location: event.location,
@@ -197,14 +215,20 @@ const resolvePrediction = async (
  * 일정에 고석현 매치가 없으면 수동 오버라이드 경기로 예측만 만든다(프로필은 사람이 채운 값이라 보강하지 않음).
  * 둘 다 없으면 null.
  * @param events - 크롤된 UFC 이벤트 배열
- * @param options - 기존 확정 경기·수동 오버라이드·고석현 스탯
+ * @param options - 기존 확정 경기·수동 오버라이드·고석현 스탯·이름 사전
  * @returns 확정 경기 정보 또는 null
  */
 export async function detectKoConfirmedFight(
   events: UfcEvent[],
-  { existing = null, override = null, koStats }: DetectOptions = {}
+  {
+    existing = null,
+    override = null,
+    koStats,
+    namesKo = {},
+  }: DetectOptions = {}
 ): Promise<ConfirmedFight | null> {
-  const fight = (await resolveFightProfile(events, existing)) ?? override;
+  const fight =
+    (await resolveFightProfile(events, existing, koStats, namesKo)) ?? override;
   if (!fight) return null;
 
   const aiPrediction = await resolvePrediction(fight, existing, koStats);

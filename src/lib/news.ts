@@ -8,7 +8,12 @@ export interface NewsArticle {
 export const SEARCH_QUERY = "고석현";
 const MAX_RESULTS = 9;
 
-export async function fetchNews(): Promise<NewsArticle[]> {
+/**
+ * @description Google 뉴스 RSS에서 고석현 기사를 읽는다. 실패하면 빈 배열.
+ * @param limit - 최대 기사 수. RSS는 최신순이 아니라서 지목한 상대를 찾을 때는 넉넉히 읽는다
+ * @returns 기사 목록 (RSS 순서)
+ */
+export async function fetchNews(limit = MAX_RESULTS): Promise<NewsArticle[]> {
   try {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(SEARCH_QUERY)}&hl=ko&gl=KR&ceid=KR:ko`;
 
@@ -24,10 +29,7 @@ export async function fetchNews(): Promise<NewsArticle[]> {
     const itemRegex = /<item>([\s\S]*?)<\/item>/g;
     let match;
 
-    while (
-      (match = itemRegex.exec(xml)) !== null &&
-      articles.length < MAX_RESULTS
-    ) {
+    while ((match = itemRegex.exec(xml)) !== null && articles.length < limit) {
       const itemXml = match[1];
 
       const title = itemXml.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "";

@@ -1,23 +1,37 @@
 import { toCalendarDate } from "@/lib/date-utils";
-import { fighterNameKey } from "@/lib/fighter-name-utils";
+import {
+  buildFighterNameIndex,
+  fighterNameKey,
+} from "@/lib/fighter-name-utils";
 import { analyzeOpponent, selectOpponents } from "@/lib/gemini";
 import {
   KO_DEFAULT_FIGHTMATRIX_RANK,
   getKoFightMatrixRank,
 } from "@/lib/ko-stats";
+import { fetchNews } from "@/lib/news";
 import {
   hasRealOpponentImage,
   isGeneratedAfterLastFight,
+  keepRankedCandidates,
 } from "@/lib/prediction-utils";
 import type { FighterStats } from "@/types/fighter";
 import type { OpponentPrediction, PredictionData } from "@/types/prediction";
 
-import { crawlFightMatrixCandidates } from "./fightmatrix-crawler";
-import { scrapeUfcFighterImage } from "./ufc-image-scraper";
+import {
+  KO_FIGHTMATRIX_ID,
+  crawlFightMatrixRankings,
+  crawlKoProfile,
+} from "./fightmatrix-crawler";
+import { buildOpponentPool } from "./opponent-pool";
+import { scrapeUfcAthlete } from "./ufc-athlete-scraper";
 
 // 후보 생성은 Gemini 4회라 크롤마다 돌리면 60초를 넘긴다(2026-09~10 504). 이 기간 안에는 직전 후보를 이어 쓴다
 const CANDIDATE_REUSE_DAYS = 7;
 const DAY_MS = 1000 * 60 * 60 * 24;
+/** 화면에 내는 후보 수. 은퇴한 선수가 섞일 때를 대비해 한 명 더 고르게 한다 */
+const CANDIDATE_COUNT = 3;
+/** 지목한 상대를 찾으려고 훑는 기사 수 */
+const NEWS_SCAN_LIMIT = 100;
 
 /** 이번 크롤에서 상대 후보를 어디서 가져왔는지. 크롤 응답으로 노출한다 */
 export type CandidateSource = "confirmed-fight" | "reused" | "generated";
@@ -48,7 +62,7 @@ const canReuseCandidates = (
   lastFightDate: string | undefined
 ): boolean => {
   if (!previous?.opponents?.length) return false;
-  // 사진을 전부 못 가져온 행은 화면 로더가 거부해 캐시 후보가 뜨므로 이어 쓰지 않고 다시 만든다
+  // UFC 페이지가 막혀 사진을 한 장도 못 가져온 후보는 다음 크롤에서 다시 만든다
   if (!hasRealOpponentImage(previous.opponents)) return false;
   // 전적 반영이 늦어 옛 경기일로 만든 후보는 생성 시각이 새 경기보다 뒤여도 결과를 모른다
   // 옛 행은 경기일이 크롤 원문 그대로라 양쪽을 맞춰 비교한다
@@ -79,22 +93,26 @@ const carryOverPredictions = (
     (stats ? getKoFightMatrixRank(stats) : KO_DEFAULT_FIGHTMATRIX_RANK),
   lastFightDate: resolveLastFightDate(stats, previous),
   opponents: previous?.opponents ?? [],
+  candidatePool: previous?.candidatePool,
 });
 
 /**
  * @description 이번 크롤의 상대 후보를 정한다. 확정 경기가 있으면 이어 쓰고, 직전 후보가 신선하면 재사용하고, 아니면 새로 만든다.
  * 확정 기간에 이어 쓴 후보는 예측 페이지가 "확정 전 AI가 꼽았던 후보"로 보여 준다.
- * @param previous - DB에 저장된 직전 예측 데이터
+ * @param stored - DB에 저장된 직전 예측 데이터
  * @param stats - 이번 크롤 스탯. 없으면 생성 시 DB 최신 스탯을 읽는다
  * @param hasConfirmedFight - 이번 크롤에서 확정 경기가 잡혔는지
+ * @param namesKo - 영문명 → 한국어명 사전
  * @returns 예측 데이터와 후보 출처
  * @throws 새로 만들어야 하는데 생성이 실패하면
  */
 export const resolveOpponentPredictions = async (
-  previous: PredictionData | null,
+  stored: PredictionData | null,
   stats: FighterStats | undefined,
-  hasConfirmedFight: boolean
+  hasConfirmedFight: boolean,
+  namesKo: Record<string, string>
 ): Promise<{ data: PredictionData; source: CandidateSource }> => {
+  const previous = stored && keepRankedCandidates(stored);
   if (hasConfirmedFight) {
     return {
       data: carryOverPredictions(previous, stats),
@@ -105,22 +123,25 @@ export const resolveOpponentPredictions = async (
     return { data: carryOverPredictions(previous, stats), source: "reused" };
   }
   return {
-    data: await generatePredictions(stats, previous),
+    data: await generatePredictions(stats, previous, namesKo),
     source: "generated",
   };
 };
 
 /**
  * @description AI 상대 예측 전체 파이프라인. Gemini 4회 호출: 후보 선정 1회 + 상세 분석 3회.
- * 이미 맞붙은 상대와 직전 확정 경기 상대는 후보에서 뺀다.
+ * 순위·전적·나이·국적·최근 경기는 FightMatrix 순위표에서, 신장·체중·리치·사진은 UFC 선수 페이지에서 읽고 AI는 고르기와 글쓰기만 맡는다.
+ * 순위표를 못 읽으면 지어내지 않고 실패로 끝낸다. 그러면 직전 후보가 그대로 남는다.
  * @param stats - 이번 크롤 스탯. 없으면 DB 최신 스탯을 읽는다
  * @param previous - DB에 저장된 직전 예측 데이터. 최근 경기일 폴백과 직전 확정 상대 제외에 쓴다
+ * @param namesKo - 영문명 → 한국어명 사전. 기사 제목에서 지목한 상대를 찾고 이름 표기를 맞춘다
  * @returns 예측 데이터 (confirmedFight는 호출부가 붙인다)
- * @throws 스탯이 없거나 후보가 하나도 남지 않으면
+ * @throws 스탯이나 순위표가 없거나 후보가 하나도 남지 않으면
  */
 export async function generatePredictions(
   stats?: FighterStats,
-  previous: PredictionData | null = null
+  previous: PredictionData | null = null,
+  namesKo: Record<string, string> = {}
 ): Promise<PredictionData> {
   // 1. 고석현 스탯 (외부에서 전달받거나 Supabase에서 가져오기)
   let koStats: FighterStats;
@@ -144,79 +165,87 @@ export async function generatePredictions(
 
   const lastFightDate = resolveLastFightDate(koStats, previous);
 
-  // 경기 직후엔 UFC 전적 반영이 늦을 수 있어 방금 끝난 확정 경기 상대도 함께 뺀다
-  const excludedNames = [
-    ...(koStats.fightHistory ?? []).map((f) => f.opponent),
-    ...(previous?.confirmedFight
-      ? [previous.confirmedFight.opponent.name.en]
-      : []),
-  ];
-  const excludedKeys = new Set(excludedNames.map(fighterNameKey));
+  // 2. 순위표·맞붙은 상대·최근 기사
+  const [fighters, koProfile, articles] = await Promise.all([
+    crawlFightMatrixRankings(getKoFightMatrixRank(koStats)),
+    crawlKoProfile(),
+    fetchNews(NEWS_SCAN_LIMIT),
+  ]);
+  const koRank =
+    fighters.find((fighter) => fighter.id === KO_FIGHTMATRIX_ID)?.rank ??
+    getKoFightMatrixRank(koStats);
 
-  // 2. FightMatrix 랭킹에서 고석현 랭크 확인
-  const koRank = getKoFightMatrixRank(koStats);
-
-  // 3. FightMatrix 웰터급 후보 크롤링 (실패 시 빈 배열 — Gemini가 자체 지식으로 선정)
-  let candidates: Awaited<ReturnType<typeof crawlFightMatrixCandidates>> = [];
-  try {
-    candidates = await crawlFightMatrixCandidates(koRank);
-  } catch {
-    console.log(
-      "FightMatrix crawl failed, Gemini will select from its own knowledge"
-    );
+  // 3. 붙을 수 있는 선수만 추린 명단
+  const nameIndex = buildFighterNameIndex(namesKo);
+  const toKoreanName = (name: string) => nameIndex.get(fighterNameKey(name));
+  const pool = buildOpponentPool(fighters, {
+    koRank,
+    facedIds: koProfile.facedIds,
+    // 경기 직후엔 전적 반영이 늦을 수 있어 방금 끝난 확정 경기 상대도 함께 뺀다
+    excludedNames: [
+      ...(koStats.fightHistory ?? []).map((f) => f.opponent),
+      ...(previous?.confirmedFight
+        ? [previous.confirmedFight.opponent.name.en]
+        : []),
+    ],
+    articles,
+    lastFightDate,
+    toKoreanName,
+  });
+  if (pool.length === 0) {
+    throw new Error("순위표에 붙을 만한 UFC 선수가 없음");
   }
 
-  // 4. Gemini 호출 1: 후보 3명 선정. 프롬프트 지시만으로는 보장되지 않아 코드로 한 번 더 거른다
-  const selectedOpponents = (
-    await selectOpponents(koStats, koRank, candidates, excludedNames)
-  ).filter((op) => !excludedKeys.has(fighterNameKey(op.name)));
-  if (selectedOpponents.length === 0) {
-    throw new Error("Every selected opponent was already faced");
-  }
-
-  // 5. UFC 프로필 이미지 스크래핑 (병렬)
-  const imageUrls = await Promise.all(
-    selectedOpponents.map((op) => scrapeUfcFighterImage(op.name))
+  // 4. Gemini 호출 1: 명단에서 고르기
+  const picks = await selectOpponents(
+    koStats,
+    koRank,
+    pool,
+    CANDIDATE_COUNT + 1
   );
 
-  // 6. Gemini 호출 2~4: 후보별 상세 분석 (병렬 — 후보 3명이라 레이트 리밋 여유, 크롤 60초 예산 절약)
-  const opponents: OpponentPrediction[] = await Promise.all(
-    selectedOpponents.map(async (op, i) => {
-      const base = {
-        name: { ko: op.nameKo, en: op.name },
-        imageUrl: imageUrls[i],
-        country: op.country,
-        fightMatrixRank: op.rank,
-        fightingStyle: op.fightingStyle,
-        record: op.record,
-        age: op.age,
-        height: op.height,
-        weight: op.weight,
-        reach: op.reach,
-        lastFightDate: op.lastFightDate,
-        matchReasoning: op.matchReasoning,
-      };
-      try {
-        const analysis = await analyzeOpponent(koStats, koRank, op);
-        return {
-          ...base,
-          winProbability: analysis.winProbability,
-          fightAnalysis: analysis.fightAnalysis,
-        };
-      } catch (error) {
-        console.error(`Analysis failed for ${op.name}:`, error);
-        // 분석 실패 시 기본값으로 포함
-        return {
-          ...base,
-          winProbability: 50,
-          fightAnalysis: {
-            ko: "분석 데이터를 불러올 수 없습니다.",
-            en: "Analysis data unavailable.",
-          },
-        };
-      }
-    })
+  // 5. UFC 선수 페이지에서 사진과 신체 치수 (병렬). 은퇴·계약 종료로 적힌 선수는 뺀다
+  const selected = (
+    await Promise.all(
+      picks.map(async (pick) => ({
+        ...pick,
+        ...(await scrapeUfcAthlete(pick.name)),
+        nameKo: toKoreanName(pick.name) ?? pick.nameKo,
+      }))
+    )
+  )
+    .filter((opponent) => !opponent.isInactive)
+    .slice(0, CANDIDATE_COUNT);
+
+  // 6. Gemini 호출 2~4: 후보별 상세 분석 (병렬). 분석이 실패한 후보는 50%로 채우지 않고 뺀다
+  const analyses = await Promise.allSettled(
+    selected.map((opponent) => analyzeOpponent(koStats, koRank, opponent))
   );
+  const opponents = selected.flatMap((opponent, i): OpponentPrediction[] => {
+    const analysis = analyses[i];
+    if (analysis.status === "rejected") {
+      console.error(`Analysis failed for ${opponent.name}:`, analysis.reason);
+      return [];
+    }
+    return [
+      {
+        name: { ko: opponent.nameKo, en: opponent.name },
+        imageUrl: opponent.imageUrl,
+        country: opponent.country,
+        fightMatrixRank: opponent.rank,
+        fightingStyle: opponent.fightingStyle,
+        record: opponent.record,
+        age: opponent.age,
+        height: opponent.height,
+        weight: opponent.weight,
+        reach: opponent.reach,
+        lastFightDate: opponent.lastFight?.date,
+        matchReasoning: opponent.matchReasoning,
+        winProbability: analysis.value.winProbability,
+        fightAnalysis: analysis.value.fightAnalysis,
+      },
+    ];
+  });
 
   if (opponents.length === 0) {
     throw new Error("All opponent analyses failed");
@@ -227,5 +256,6 @@ export async function generatePredictions(
     koFightMatrixRank: koRank,
     lastFightDate,
     opponents,
+    candidatePool: "fightmatrix",
   };
 }

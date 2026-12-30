@@ -48,3 +48,13 @@ jobs:
             code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 90 "${SITE_URL}${path}" || echo "000")
             echo "warm ${path} -> ${code}"
           done
+
+      # 부분 실패(207)는 경고로만 지나가 몇 달 동안 아무도 몰랐다. 저장이 며칠째 끊긴 자료가 있으면 실패로 끝내 GitHub가 메일을 보내게 한다
+      - name: Fail when a table stopped updating
+        if: always()
+        run: |
+          stale=$(grep -o '"stale":\["[^]]*\]' response.json || true)
+          if [ -n "${stale}" ]; then
+            echo "::error::${stale}"
+            exit 1
+          fi

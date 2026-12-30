@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
       .insert({ data: rankings, source: "ufc_korea" });
     if (error) throw error;
 
-    revalidatePath("/rankings");
-    revalidatePath("/en/rankings");
+    // "/rankings"는 "/ko/rankings"로 rewrite되는 주소라 파일 경로로 넘겨야 한국어 페이지도 갱신된다
+    revalidatePath("/[locale]/rankings", "page");
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
     if (siteUrl) {

@@ -48,7 +48,12 @@ async function main() {
   console.log("\n2. 예측 생성 중 (Gemini API 4회 호출)...");
   const { generatePredictions } =
     await import("../src/lib/crawl/prediction-generator");
-  const predictions = await generatePredictions(koStats);
+  const { loadFighterNamesKo } = await import("../src/lib/data/fighter-names");
+  const predictions = await generatePredictions(
+    koStats,
+    null,
+    await loadFighterNamesKo()
+  );
 
   console.log(`\n3. 예측 완료! 후보 ${predictions.opponents.length}명:`);
   for (const op of predictions.opponents) {
